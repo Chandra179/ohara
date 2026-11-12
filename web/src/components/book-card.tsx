@@ -112,7 +112,7 @@ export function BookCard({ result }: { result: SearchResult }) {
         </CardHeader>
       </div>
 
-      <CardContent className="flex flex-1 flex-col gap-2 px-4 pt-3">
+      <CardContent className="flex flex-1 flex-col gap-2 px-4 pb-6 pt-3">
         {book.description && (
           <p className="line-clamp-4 text-sm leading-snug text-muted-foreground">{book.description}</p>
         )}
