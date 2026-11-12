@@ -88,8 +88,12 @@ export function bookAccessAction({ book, sources }: SearchResult): BookAccessAct
       provider,
     }
   }
-  const sourceUrl = httpUrl(book.url) ?? httpUrl(book.source.url)
+  const sourceUrl = bookCatalogURL(book)
   return sourceUrl ? { url: sourceUrl, label: "View source" } : undefined
+}
+
+export function bookCatalogURL(book: Book) {
+  return httpUrl(book.url) ?? httpUrl(book.source.url)
 }
 
 export function licenseLabel(license: string) {

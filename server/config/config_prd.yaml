@@ -32,6 +32,7 @@ books:
 providers:
   open_library_contact_email: ""
   gutenberg_catalog_url: "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz"
+  libgen_base_url: "https://libgen.li"
   search_timeout_in_second: 30
   search_timeouts_in_second:
     open_library: 20

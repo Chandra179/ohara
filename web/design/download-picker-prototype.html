@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trafae — Choose a book format prototype</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #faf7f1;
+      --card: #fffdf8;
+      --ink: #211c14;
+      --muted: #6f6656;
+      --line: #e4dcc9;
+      --green: #2f5d3f;
+      --green-soft: #edf3ed;
+      --sand: #f2efe4;
+      --blue: #526d83;
+      --shadow: 0 24px 72px rgba(52, 42, 26, .18), 0 3px 10px rgba(52, 42, 26, .06);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #eee9df; color: var(--ink); font: 16px/1.45 Georgia, "Times New Roman", serif; }
+    button { font: inherit; }
+    .app { min-height: 100vh; padding: 26px 28px 60px; background: var(--paper); }
+    .nav { display:flex; align-items:center; justify-content:space-between; max-width:1120px; margin:auto; padding-bottom:18px; border-bottom:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:bold; }
+    .brand-mark { display:grid; place-items:center; width:30px; height:30px; border:1.5px solid var(--ink); border-radius:5px; font-size:15px; }
+    .nav-note { font:13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:var(--muted); }
+    .page { max-width:1120px; margin:42px auto 0; }
+    .eyebrow { margin:0 0 8px; color:var(--green); font:600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing:.16em; text-transform:uppercase; }
+    h1 { margin:0; font-size:36px; line-height:1.15; font-weight:600; letter-spacing:-.025em; }
+    .intro { max-width:610px; margin:11px 0 25px; color:var(--muted); font-size:16px; }
+    .backdrop { position:fixed; inset:0; display:grid; place-items:center; padding:24px; background:rgba(35,31,24,.38); backdrop-filter:blur(2px); }
+    .dialog { width:min(700px, 100%); max-height:min(850px, calc(100vh - 40px)); overflow:auto; border:1px solid rgba(228,220,201,.9); border-radius:14px; background:var(--card); box-shadow:var(--shadow); }
+    .dialog-head { display:flex; justify-content:space-between; gap:20px; padding:24px 26px 18px; border-bottom:1px solid var(--line); }
+    .dialog-head h2 { margin:0; font-size:25px; line-height:1.2; }
+    .dialog-head p { margin:5px 0 0; color:var(--muted); font:14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .close { display:grid; place-items:center; flex:0 0 auto; width:34px; height:34px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:transparent; cursor:pointer; font:22px/1 -apple-system, sans-serif; }
+    .book-summary { display:flex; align-items:center; gap:14px; margin:20px 26px 18px; padding:14px; border:1px solid var(--line); border-radius:10px; background:#fbf8f1; }
+    .cover { display:grid; place-items:center; width:48px; height:65px; flex:0 0 auto; border-radius:3px; background:linear-gradient(155deg,#789273,#38543d); color:#fff9e9; box-shadow:inset -5px 0 8px #20351c55; font-size:18px; font-weight:bold; }
+    .book-title { font-size:17px; font-weight:bold; }
+    .book-meta { margin-top:3px; color:var(--muted); font:12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .match { display:inline-flex; align-items:center; gap:5px; margin-top:7px; color:var(--green); font:600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .check { display:grid; place-items:center; width:15px; height:15px; border-radius:50%; background:#e1ecdf; font-size:10px; }
+    .controls { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 26px 12px; }
+    .section-label { color:var(--muted); font:600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing:.06em; text-transform:uppercase; }
+    .tabs { display:flex; gap:4px; padding:3px; border:1px solid var(--line); border-radius:8px; background:var(--sand); }
+    .tab { padding:6px 12px; border:0; border-radius:6px; color:var(--muted); background:transparent; cursor:pointer; font:600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .tab[aria-pressed="true"] { color:var(--ink); background:var(--card); box-shadow:0 1px 3px #30271318; }
+    .results { display:grid; gap:9px; margin:0 26px; }
+    .edition { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:start; gap:12px; padding:14px; border:1px solid var(--line); border-radius:10px; background:#fffefa; cursor:pointer; transition:border-color .15s, background .15s, box-shadow .15s; }
+    .edition:hover { border-color:#a9bba8; }
+    .edition.selected { border:1.5px solid var(--green); background:#fbfdf9; box-shadow:0 0 0 3px #2f5d3f0b; }
+    .radio { display:grid; place-items:center; width:17px; height:17px; margin-top:2px; border:1.5px solid #b9b09d; border-radius:50%; }
+    .selected .radio { border-color:var(--green); }
+    .selected .radio:after { width:8px; height:8px; border-radius:50%; background:var(--green); content:""; }
+    .edition-main { min-width:0; }
+    .edition-top { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+    .format { padding:3px 7px; border-radius:4px; color:#344c39; background:#e8f0e6; font:700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing:.03em; }
+    .format.pdf { color:#774331; background:#f5e9df; }
+    .source { font:600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .recommended { padding:3px 7px; border-radius:4px; color:var(--green); background:var(--green-soft); font:600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .external { padding:3px 7px; border-radius:4px; color:#765a25; background:#f4edda; font:600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .details { display:flex; flex-wrap:wrap; gap:5px 13px; margin-top:7px; color:var(--muted); font:12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .license { display:flex; align-items:center; gap:4px; margin-top:8px; color:#4d604c; font:11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .file-size { padding-top:2px; color:var(--muted); white-space:nowrap; font:12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .empty { padding:30px 16px; border:1px dashed var(--line); border-radius:10px; color:var(--muted); text-align:center; font:14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .why { display:flex; gap:10px; margin:16px 26px 0; padding:11px 12px; border-radius:8px; color:#5e594d; background:#f5f2ea; font:12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .why-icon { color:#9a7b39; font-size:15px; }
+    .why strong { color:var(--ink); }
+    .dialog-foot { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:18px; padding:16px 26px 20px; border-top:1px solid var(--line); }
+    .terms { max-width:360px; color:var(--muted); font:11px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .actions { display:flex; align-items:center; gap:10px; }
+    .cancel { padding:10px 13px; border:0; color:var(--muted); background:transparent; cursor:pointer; font:600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .download { display:inline-flex; align-items:center; gap:9px; padding:11px 16px; border:0; border-radius:7px; color:#fffdf8; background:var(--green); cursor:pointer; white-space:nowrap; font:600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; transition:background .15s; }
+    .download:hover { background:#254b33; }
+    .download:disabled { cursor:not-allowed; opacity:.45; }
+    .arrow { font-size:16px; }
+    .notice { position:fixed; right:24px; bottom:22px; max-width:360px; padding:13px 16px; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:var(--card); box-shadow:0 8px 24px #30271320; font:13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; opacity:0; transform:translateY(8px); pointer-events:none; transition:.18s; }
+    .notice.show { opacity:1; transform:translateY(0); }
+    @media (max-width:600px) {
+      .app { padding:18px 16px 40px; }
+      .page { margin-top:30px; }
+      h1 { font-size:29px; }
+      .backdrop { align-items:end; padding:0; }
+      .dialog { max-height:92vh; border-radius:14px 14px 0 0; }
+      .dialog-head { padding:20px 18px 15px; }
+      .book-summary { margin:16px 18px; }
+      .controls { align-items:flex-start; flex-direction:column; margin:0 18px 10px; }
+      .results { margin:0 18px; }
+      .edition { grid-template-columns:18px minmax(0,1fr); gap:10px; padding:12px; }
+      .file-size { grid-column:2; padding:0; }
+      .why { margin:14px 18px 0; }
+      .dialog-foot { align-items:stretch; flex-direction:column; padding:14px 18px 18px; }
+      .terms { max-width:none; }
+      .actions { justify-content:flex-end; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="nav">
+      <div class="brand"><span class="brand-mark">T</span> Trafae</div>
+      <div class="nav-note">A prototype for choosing an open copy</div>
+    </header>
+    <section class="page">
+      <p class="eyebrow">Free book discovery</p>
+      <h1>One book, a few good ways to read it.</h1>
+      <p class="intro">When more than one collection has a copy, readers can compare the format, edition, and access terms before opening anything.</p>
+    </section>
+  </main>
+
+  <div class="backdrop" role="presentation">
+    <section aria-labelledby="dialog-title" aria-modal="true" class="dialog" role="dialog">
+      <div class="dialog-head">
+        <div>
+          <h2 id="dialog-title">Choose a format</h2>
+          <p>3 available copies from open book collections</p>
+        </div>
+        <button aria-label="Close" class="close" type="button" onclick="showNotice('Prototype only — close this panel to return to the results.')">×</button>
+      </div>
+
+      <div class="book-summary">
+        <div aria-hidden="true" class="cover">AM</div>
+        <div>
+          <div class="book-title">The Analysis of Mind</div>
+          <div class="book-meta">Bertrand Russell · 1921 · English</div>
+          <div class="match"><span class="check">✓</span> Title and author match your search</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <span class="section-label">Available editions</span>
+        <div aria-label="Filter by file format" class="tabs" role="group">
+          <button aria-pressed="true" class="tab" data-filter="all" type="button">All</button>
+          <button aria-pressed="false" class="tab" data-filter="epub" type="button">EPUB</button>
+          <button aria-pressed="false" class="tab" data-filter="pdf" type="button">PDF</button>
+        </div>
+      </div>
+
+      <div aria-label="Available copies" class="results" role="radiogroup">
+        <article aria-checked="true" class="edition selected" data-format="epub" data-id="gutenberg-epub" role="radio" tabindex="0">
+          <span aria-hidden="true" class="radio"></span>
+          <div class="edition-main">
+            <div class="edition-top"><span class="format">EPUB</span><span class="source">Project Gutenberg</span><span class="recommended">Good match</span></div>
+            <div class="details"><span>English</span><span>1921 edition</span><span>Reflowable text</span></div>
+            <div class="license">✓ Public domain · Free to download</div>
+          </div>
+          <span class="file-size">620 KB</span>
+        </article>
+
+        <article aria-checked="false" class="edition" data-format="pdf" data-id="archive-pdf" role="radio" tabindex="0">
+          <span aria-hidden="true" class="radio"></span>
+          <div class="edition-main">
+            <div class="edition-top"><span class="format pdf">PDF</span><span class="source">Internet Archive</span></div>
+            <div class="details"><span>English</span><span>1921 edition</span><span>Scanned pages</span></div>
+            <div class="license">↗ Access through the collection record</div>
+          </div>
+          <span class="file-size">8.4 MB</span>
+        </article>
+
+        <article aria-checked="false" class="edition" data-format="epub" data-id="archive-epub" role="radio" tabindex="0">
+          <span aria-hidden="true" class="radio"></span>
+          <div class="edition-main">
+            <div class="edition-top"><span class="format">EPUB</span><span class="source">Internet Archive</span></div>
+            <div class="details"><span>English</span><span>1921 edition</span><span>Borrow access</span></div>
+            <div class="license">ⓘ Availability and loan terms shown by the source</div>
+          </div>
+          <span class="file-size">1.1 MB</span>
+        </article>
+
+        <article aria-checked="false" class="edition" data-format="epub" data-id="libgen-epub" role="radio" tabindex="0">
+          <span aria-hidden="true" class="radio"></span>
+          <div class="edition-main">
+            <div class="edition-top"><span class="format">EPUB</span><span class="source">LibGen mirror</span><span class="external">External · unverified</span></div>
+            <div class="details"><span>Edition match needs review</span><span>File details may vary</span></div>
+            <div class="license">ⓘ Rights and access terms are not verified by Trafae</div>
+          </div>
+          <span class="file-size">Varies</span>
+        </article>
+      </div>
+
+      <div class="why"><span aria-hidden="true" class="why-icon">ⓘ</span><span><strong>Why these choices?</strong> Copies are grouped by book, then compared by author, year, language, format, and source access. Open collections are suggested first; external mirrors are marked so you can review their edition and terms.</span></div>
+
+      <footer class="dialog-foot">
+        <p class="terms">Access terms vary by collection. The source page will explain any borrowing, attribution, or reuse conditions.</p>
+        <div class="actions">
+          <button class="cancel" type="button" onclick="showNotice('Prototype only — no source has been opened.')">Cancel</button>
+          <button class="download" id="open-button" type="button" onclick="openSelection()">Open EPUB <span aria-hidden="true" class="arrow">↗</span></button>
+        </div>
+      </footer>
+    </section>
+  </div>
+  <div aria-live="polite" class="notice" id="notice" role="status"></div>
+
+  <script>
+    const tabs = [...document.querySelectorAll(".tab")]
+    const editions = [...document.querySelectorAll(".edition")]
+    const openButton = document.getElementById("open-button")
+    let selected = editions[0]
+    let noticeTimer
+
+    function chooseEdition(edition) {
+      selected = edition
+      editions.forEach((item) => {
+        const active = item === selected
+        item.classList.toggle("selected", active)
+        item.setAttribute("aria-checked", String(active))
+      })
+      openButton.innerHTML = `Open ${selected.dataset.format.toUpperCase()} <span aria-hidden="true" class="arrow">↗</span>`
+    }
+
+    editions.forEach((edition) => {
+      edition.addEventListener("click", () => chooseEdition(edition))
+      edition.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          chooseEdition(edition)
+        }
+      })
+    })
+
+    tabs.forEach((tab) => tab.addEventListener("click", () => {
+      const filter = tab.dataset.filter
+      tabs.forEach((item) => item.setAttribute("aria-pressed", String(item === tab)))
+      editions.forEach((edition) => {
+        edition.hidden = filter !== "all" && edition.dataset.format !== filter
+      })
+      if (selected.hidden) chooseEdition(editions.find((edition) => !edition.hidden))
+    }))
+
+    function showNotice(message) {
+      const notice = document.getElementById("notice")
+      notice.textContent = message
+      notice.classList.add("show")
+      clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => notice.classList.remove("show"), 3000)
+    }
+
+    function openSelection() {
+      showNotice(`Prototype only — this would open ${selected.querySelector(".source").textContent}'s ${selected.dataset.format.toUpperCase()} access page.`)
+    }
+  </script>
+</body>
+</html>

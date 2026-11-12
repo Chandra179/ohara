@@ -57,23 +57,54 @@ type Provider interface {
 }
 
 type Book struct {
-	ID          string     `json:"id,omitempty"`
-	Title       string     `json:"title"`
-	Authors     []string   `json:"authors,omitempty"`
-	Description string     `json:"description,omitempty"`
-	Year        *int       `json:"year,omitempty"`
-	YearKind    string     `json:"year_kind,omitempty"`
-	Genres      []string   `json:"genres,omitempty"`
-	Subjects    []string   `json:"subjects,omitempty"`
-	Languages   []string   `json:"languages,omitempty"`
-	ISBNs       []string   `json:"isbns,omitempty"`
-	URL         string     `json:"url,omitempty"`
-	CoverURL    string     `json:"cover_url,omitempty"`
-	License     string     `json:"license,omitempty"`
-	AccessURLs  []string   `json:"access_urls,omitempty"`
-	Popularity  *Metric    `json:"popularity,omitempty"`
-	Rating      *Rating    `json:"rating,omitempty"`
-	Source      BookSource `json:"source"`
+	ID            string         `json:"id,omitempty"`
+	Title         string         `json:"title"`
+	Authors       []string       `json:"authors,omitempty"`
+	Description   string         `json:"description,omitempty"`
+	Year          *int           `json:"year,omitempty"`
+	YearKind      string         `json:"year_kind,omitempty"`
+	Genres        []string       `json:"genres,omitempty"`
+	Subjects      []string       `json:"subjects,omitempty"`
+	Languages     []string       `json:"languages,omitempty"`
+	ISBNs         []string       `json:"isbns,omitempty"`
+	URL           string         `json:"url,omitempty"`
+	CoverURL      string         `json:"cover_url,omitempty"`
+	License       string         `json:"license,omitempty"`
+	AccessURLs    []string       `json:"access_urls,omitempty"`
+	AccessOptions []AccessOption `json:"access_options,omitempty"`
+	Popularity    *Metric        `json:"popularity,omitempty"`
+	Rating        *Rating        `json:"rating,omitempty"`
+	Source        BookSource     `json:"source"`
+}
+
+// AccessOption is a direct file format exposed by a provider. Catalog-only
+// links stay on Book.URL / BookSource.URL and are not represented here.
+type AccessOption struct {
+	Provider     string   `json:"provider"`
+	Format       string   `json:"format"`
+	URL          string   `json:"url"`
+	Title        string   `json:"title,omitempty"`
+	Authors      []string `json:"authors,omitempty"`
+	Year         *int     `json:"year,omitempty"`
+	Language     string   `json:"language,omitempty"`
+	SizeBytes    int64    `json:"size_bytes,omitempty"`
+	ISBNs        []string `json:"isbns,omitempty"`
+	MatchType    string   `json:"match_type,omitempty"`
+	RightsStatus string   `json:"rights_status,omitempty"`
+}
+
+type AccessOptionsRequest struct {
+	Title   string   `json:"title"`
+	Authors []string `json:"authors,omitempty"`
+	ISBNs   []string `json:"isbns,omitempty"`
+}
+
+type AccessOptionsResponse struct {
+	Options []AccessOption `json:"options"`
+}
+
+type AccessOptionsProvider interface {
+	FindAccessOptions(context.Context, AccessOptionsRequest) ([]AccessOption, error)
 }
 
 type Metric struct {

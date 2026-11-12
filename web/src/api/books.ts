@@ -19,6 +19,20 @@ export type BookSource = {
   rating?: BookRating
 }
 
+export type AccessOption = {
+  provider: string
+  format: string
+  url: string
+  title?: string
+  authors?: string[]
+  year?: number
+  language?: string
+  size_bytes?: number
+  isbns?: string[]
+  match_type?: string
+  rights_status?: string
+}
+
 export type Book = {
   id?: string
   title: string
@@ -34,6 +48,7 @@ export type Book = {
   cover_url?: string
   license?: string
   access_urls?: string[]
+  access_options?: AccessOption[]
   popularity?: BookMetric
   rating?: BookRating
   source: BookSource
@@ -70,6 +85,24 @@ export type BookSearchParams = {
   minRating?: number
   limit?: number
   page?: number
+}
+
+export type AccessOptionsRequest = {
+  title: string
+  authors?: string[]
+  isbns?: string[]
+}
+
+export type AccessOptionsResponse = {
+  options: AccessOption[]
+}
+
+export function findBookAccessOptions(request: AccessOptionsRequest, options?: { signal?: AbortSignal }) {
+  return apiRequest<AccessOptionsResponse>("/books/access-options", {
+    method: "POST",
+    body: JSON.stringify(request),
+    signal: options?.signal,
+  })
 }
 
 export function searchBooks(params: BookSearchParams, options?: { signal?: AbortSignal }) {

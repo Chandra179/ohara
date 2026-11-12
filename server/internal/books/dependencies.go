@@ -10,10 +10,11 @@ import (
 )
 
 type DependenciesConfig struct {
-	Logger       *zap.Logger
-	Providers    []Provider
-	DefaultGenre string
-	DefaultLimit int
+	Logger                *zap.Logger
+	Providers             []Provider
+	AccessOptionsProvider AccessOptionsProvider
+	DefaultGenre          string
+	DefaultLimit          int
 	// SearchTimeout bounds each provider call; SearchTimeouts overrides it per
 	// provider capability ID.
 	SearchTimeout  time.Duration
@@ -26,15 +27,16 @@ type DependenciesConfig struct {
 }
 
 type dependencies struct {
-	logger         *zap.Logger
-	providers      []Provider
-	byID           map[string]Provider
-	defaultGenre   string
-	defaultLimit   int
-	searchTimeout  time.Duration
-	searchTimeouts map[string]time.Duration
-	cache          *searchCache
-	metrics        *metrics.Metrics
+	logger                *zap.Logger
+	providers             []Provider
+	accessOptionsProvider AccessOptionsProvider
+	byID                  map[string]Provider
+	defaultGenre          string
+	defaultLimit          int
+	searchTimeout         time.Duration
+	searchTimeouts        map[string]time.Duration
+	cache                 *searchCache
+	metrics               *metrics.Metrics
 }
 
 func NewDependencies(cfg *DependenciesConfig) *dependencies {
@@ -65,15 +67,16 @@ func NewDependencies(cfg *DependenciesConfig) *dependencies {
 		searchTimeouts[strings.ToLower(strings.TrimSpace(id))] = timeout
 	}
 	deps := &dependencies{
-		logger:         logger,
-		providers:      append([]Provider(nil), cfg.Providers...),
-		byID:           make(map[string]Provider, len(cfg.Providers)),
-		defaultGenre:   defaultGenre,
-		defaultLimit:   defaultLimit,
-		searchTimeout:  searchTimeout,
-		searchTimeouts: searchTimeouts,
-		cache:          newSearchCache(cfg.SearchCacheTTL),
-		metrics:        cfg.Metrics,
+		logger:                logger,
+		providers:             append([]Provider(nil), cfg.Providers...),
+		accessOptionsProvider: cfg.AccessOptionsProvider,
+		byID:                  make(map[string]Provider, len(cfg.Providers)),
+		defaultGenre:          defaultGenre,
+		defaultLimit:          defaultLimit,
+		searchTimeout:         searchTimeout,
+		searchTimeouts:        searchTimeouts,
+		cache:                 newSearchCache(cfg.SearchCacheTTL),
+		metrics:               cfg.Metrics,
 	}
 	for _, provider := range deps.providers {
 		id := strings.ToLower(strings.TrimSpace(provider.Capabilities().ID))

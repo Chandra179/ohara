@@ -82,6 +82,7 @@ func runHTTPServer() error {
 		HTTPClient:          &http.Client{},
 		OpenLibraryEmail:    cfg.Providers.OpenLibraryContactEmail,
 		GutenbergCatalogURL: cfg.Providers.GutenbergCatalogURL,
+		LibgenBaseURL:       cfg.Providers.LibgenBaseURL,
 	})
 	providerDeps.Start(ctx)
 	searchTimeouts := make(map[string]time.Duration, len(cfg.Providers.SearchTimeoutsInSec))
@@ -90,14 +91,15 @@ func runHTTPServer() error {
 	}
 	appMetrics := metrics.New()
 	booksDeps := books.NewDependencies(&books.DependenciesConfig{
-		Logger:         log,
-		Providers:      providerDeps.All(),
-		DefaultGenre:   cfg.Books.DefaultGenre,
-		DefaultLimit:   cfg.Books.DefaultLimit,
-		SearchTimeout:  seconds(cfg.Providers.SearchTimeoutInSec),
-		SearchTimeouts: searchTimeouts,
-		SearchCacheTTL: seconds(cfg.Books.CacheTTLInSec),
-		Metrics:        appMetrics,
+		Logger:                log,
+		Providers:             providerDeps.All(),
+		AccessOptionsProvider: providerDeps.AccessOptions(),
+		DefaultGenre:          cfg.Books.DefaultGenre,
+		DefaultLimit:          cfg.Books.DefaultLimit,
+		SearchTimeout:         seconds(cfg.Providers.SearchTimeoutInSec),
+		SearchTimeouts:        searchTimeouts,
+		SearchCacheTTL:        seconds(cfg.Books.CacheTTLInSec),
+		Metrics:               appMetrics,
 	})
 	middlewareDeps := middleware.NewDependencies(log)
 
@@ -106,16 +108,17 @@ func runHTTPServer() error {
 		rateLimit = middleware.RateLimit(cfg.Middleware.RateLimit.RequestsPerSecond, cfg.Middleware.RateLimit.Burst)
 	}
 	engine := router.NewDependencies(&router.DependenciesConfig{
-		Logger:           log,
-		RequestLog:       middlewareDeps.RequestLog(cfg.Middleware.RequestLog),
-		RequestBodyLimit: middleware.RequestBodyLimit(cfg.HTTP.MaxBodySizeInBytes),
-		RateLimit:        rateLimit,
-		Readiness:        readinessHandler(db),
-		Example:          exampleDeps.HandleExample,
-		BookSearch:       booksDeps.HandleSearch,
-		BookProviders:    booksDeps.HandleProviders,
-		BookEvent:        appMetrics.EventHandler(),
-		Metrics:          appMetrics.Handler(),
+		Logger:            log,
+		RequestLog:        middlewareDeps.RequestLog(cfg.Middleware.RequestLog),
+		RequestBodyLimit:  middleware.RequestBodyLimit(cfg.HTTP.MaxBodySizeInBytes),
+		RateLimit:         rateLimit,
+		Readiness:         readinessHandler(db),
+		Example:           exampleDeps.HandleExample,
+		BookSearch:        booksDeps.HandleSearch,
+		BookProviders:     booksDeps.HandleProviders,
+		BookAccessOptions: booksDeps.HandleAccessOptions,
+		BookEvent:         appMetrics.EventHandler(),
+		Metrics:           appMetrics.Handler(),
 	}).New()
 
 	httpServer := &http.Server{

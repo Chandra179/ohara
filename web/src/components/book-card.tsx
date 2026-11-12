@@ -1,13 +1,14 @@
 import { useState } from "react"
+import { Download } from "lucide-react"
 
 import type { Book, SearchResult } from "@/api/books"
-import { sendAccessClick } from "@/api/events"
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
+import { AccessOptionsDialog } from "@/components/access-options-dialog"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import {
   formatAuthors,
   formatCount,
   licenseLabel,
-  bookAccessAction,
 } from "@/lib/book-display"
 
 // Book-spine gradients matched to the Editorial Library prototype (c1–c5).
@@ -59,8 +60,8 @@ function BookCover({ book }: { book: Book }) {
 }
 
 export function BookCard({ result }: { result: SearchResult }) {
+  const [chooserOpen, setChooserOpen] = useState(false)
   const { book, sources } = result
-  const access = bookAccessAction(result)
   const catalogCount = sources.length
 
   return (
@@ -70,28 +71,43 @@ export function BookCard({ result }: { result: SearchResult }) {
           <BookCover book={book} />
         </div>
         <CardHeader className="min-w-0 flex-1 gap-0 p-0">
-          <h3 className="break-words font-serif text-[17px] leading-[1.3]">{book.title}</h3>
-          <p className="mt-0.5 font-serif text-sm italic text-muted-foreground">
-            {formatAuthors(book)}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-xs text-muted-foreground">
-            {book.year !== undefined && <span>{book.year}</span>}
-            {book.rating && (
-              <span>
-                ★ {book.rating.value.toFixed(1)}
-                {book.rating.count ? ` (${formatCount(book.rating.count)})` : ""}
-              </span>
-            )}
-            {book.popularity && (
-              <span>
-                {formatCount(book.popularity.value)} {book.popularity.metric}
-              </span>
-            )}
-            {book.license && (
-              <span className="rounded-[3px] border border-border bg-secondary px-[7px] py-px font-semibold text-primary">
-                {licenseLabel(book.license)}
-              </span>
-            )}
+          <div className="flex min-w-0 items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className="break-words font-serif text-[17px] leading-[1.3]">{book.title}</h3>
+              <p className="mt-0.5 font-serif text-sm italic text-muted-foreground">
+                {formatAuthors(book)}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-sans text-xs text-muted-foreground">
+                {book.year !== undefined && <span>{book.year}</span>}
+                {book.rating && (
+                  <span>
+                    ★ {book.rating.value.toFixed(1)}
+                    {book.rating.count ? ` (${formatCount(book.rating.count)})` : ""}
+                  </span>
+                )}
+                {book.popularity && (
+                  <span>
+                    {formatCount(book.popularity.value)} {book.popularity.metric}
+                  </span>
+                )}
+                {book.license && (
+                  <span className="rounded-[3px] border border-border bg-secondary px-[7px] py-px font-semibold text-primary">
+                    {licenseLabel(book.license)}
+                  </span>
+                )}
+              </div>
+            </div>
+            <Button
+              aria-label="Choose PDF or EPUB"
+              className="shrink-0"
+              onClick={() => setChooserOpen(true)}
+              size="icon-sm"
+              title="Choose PDF or EPUB"
+              type="button"
+              variant="ghost"
+            >
+              <Download aria-hidden="true" />
+            </Button>
           </div>
         </CardHeader>
       </div>
@@ -113,34 +129,7 @@ export function BookCard({ result }: { result: SearchResult }) {
         </p>
       </CardContent>
 
-      <CardFooter className="gap-2 px-4 pb-4 pt-3">
-        {access ? (
-          <a
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 font-sans text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            href={access.url}
-            rel="noreferrer"
-            target="_blank"
-            onClick={access.label === "Read / download" ? () => sendAccessClick(access.provider) : undefined}
-          >
-            {access.label}
-          </a>
-        ) : (
-          <span className="inline-flex items-center rounded-md bg-secondary px-4 py-2 font-sans text-sm font-medium text-muted-foreground">
-            No link available
-          </span>
-        )}
-        {access?.alternateUrl && (
-          <a
-            className="font-sans text-[13px] font-medium text-primary underline underline-offset-[3px] hover:text-primary/80"
-            href={access.alternateUrl}
-            rel="noreferrer"
-            target="_blank"
-            onClick={() => sendAccessClick(access.provider)}
-          >
-            Another format
-          </a>
-        )}
-      </CardFooter>
+      <AccessOptionsDialog book={book} onOpenChange={setChooserOpen} open={chooserOpen} />
     </Card>
   )
 }

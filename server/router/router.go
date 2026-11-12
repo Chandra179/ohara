@@ -72,6 +72,9 @@ func (d *dependencies) New() *gin.Engine {
 	if d.bookProviders != nil {
 		api.GET("/books/providers", d.bookProviders)
 	}
+	if d.bookAccessOptions != nil {
+		api.POST("/books/access-options", d.bookAccessOptions)
+	}
 	if d.bookEvent != nil {
 		api.POST("/books/events", d.bookEvent)
 	}

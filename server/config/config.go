@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -32,6 +33,7 @@ type BooksConfig struct {
 type ProvidersConfig struct {
 	OpenLibraryContactEmail string         `yaml:"open_library_contact_email"`
 	GutenbergCatalogURL     string         `yaml:"gutenberg_catalog_url"`
+	LibgenBaseURL           string         `yaml:"libgen_base_url"`
 	SearchTimeoutInSec      int            `yaml:"search_timeout_in_second"`
 	SearchTimeoutsInSec     map[string]int `yaml:"search_timeouts_in_second"`
 }
@@ -109,6 +111,9 @@ func Load(path string) (*Config, error) {
 	if strings.TrimSpace(cfg.Providers.GutenbergCatalogURL) == "" {
 		cfg.Providers.GutenbergCatalogURL = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz"
 	}
+	if strings.TrimSpace(cfg.Providers.LibgenBaseURL) == "" {
+		cfg.Providers.LibgenBaseURL = "https://libgen.li"
+	}
 	if cfg.Providers.SearchTimeoutInSec == 0 {
 		cfg.Providers.SearchTimeoutInSec = int(books.DefaultSearchTimeout.Seconds())
 	}
@@ -176,6 +181,9 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.Providers.GutenbergCatalogURL) == "" {
 		problems = append(problems, "providers.gutenberg_catalog_url is required")
 	}
+	if !validLibgenBaseURL(c.Providers.LibgenBaseURL) {
+		problems = append(problems, "providers.libgen_base_url must be an HTTPS host in the libgen.li mirror family")
+	}
 
 	level := strings.ToLower(strings.TrimSpace(c.Logger.Level))
 	switch level {
@@ -212,4 +220,17 @@ func (c Config) Validate() error {
 		return fmt.Errorf("%s", strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+func validLibgenBaseURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Port() != "" || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return false
+	}
+	switch strings.ToLower(parsed.Hostname()) {
+	case "libgen.li", "libgen.vg", "libgen.la", "libgen.bz", "libgen.gl":
+		return true
+	default:
+		return false
+	}
 }

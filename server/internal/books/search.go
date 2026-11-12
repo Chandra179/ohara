@@ -373,6 +373,23 @@ func mergeBookMetadata(destination *Book, incoming Book) {
 	if len(destination.AccessURLs) == 0 {
 		destination.AccessURLs = incoming.AccessURLs
 	}
+	destination.AccessOptions = mergeAccessOptions(destination.AccessOptions, incoming.AccessOptions)
+}
+
+func mergeAccessOptions(current, incoming []AccessOption) []AccessOption {
+	seen := make(map[string]struct{}, len(current)+len(incoming))
+	for _, option := range current {
+		seen[strings.ToLower(option.Provider+"|"+option.Format+"|"+option.URL)] = struct{}{}
+	}
+	for _, option := range incoming {
+		key := strings.ToLower(option.Provider + "|" + option.Format + "|" + option.URL)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		current = append(current, option)
+		seen[key] = struct{}{}
+	}
+	return current
 }
 
 // CanonicalLanguageCode collapses accepted language spellings to one code, so

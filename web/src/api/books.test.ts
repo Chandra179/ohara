@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest"
 
-import { searchBooks } from "@/api/books"
+import { findBookAccessOptions, searchBooks } from "@/api/books"
 import { ApiError } from "@/api/client"
 
 afterEach(() => vi.unstubAllGlobals())
@@ -32,4 +32,22 @@ it("surfaces the API's total provider failure instead of treating it as empty re
   await expect(searchBooks({ topics: ["biology"] })).rejects.toMatchObject({
     name: "ApiError", status: 503, message: "all eligible book providers failed",
   } satisfies Partial<ApiError>)
+})
+
+it("requests access options on demand with the selected book metadata", async () => {
+  const response = { options: [] }
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(response)))
+  vi.stubGlobal("fetch", fetch)
+  const controller = new AbortController()
+  const result = await findBookAccessOptions({
+    title: "Biology", authors: ["Ada Author"], isbns: ["9780123456789"],
+  }, { signal: controller.signal })
+  const [requestUrl, options] = fetch.mock.calls[0]
+  expect(requestUrl).toBe("/api/books/access-options")
+  expect(options.method).toBe("POST")
+  expect(JSON.parse(options.body)).toEqual({
+    title: "Biology", authors: ["Ada Author"], isbns: ["9780123456789"],
+  })
+  expect(options.signal).toBe(controller.signal)
+  expect(result).toEqual(response)
 })

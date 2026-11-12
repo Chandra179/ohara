@@ -119,3 +119,19 @@ unexpected: true
 		t.Fatal("Load() accepted an unknown config field")
 	}
 }
+
+func TestValidLibgenBaseURLAllowsOnlyHTTPSMirrorHosts(t *testing.T) {
+	for _, host := range []string{"libgen.li", "libgen.vg", "libgen.la", "libgen.bz", "libgen.gl"} {
+		if !validLibgenBaseURL("https://" + host) {
+			t.Errorf("valid mirror host %q was rejected", host)
+		}
+	}
+	for _, address := range []string{
+		"http://libgen.li", "https://libgen.li.evil.test", "https://user@libgen.li",
+		"https://libgen.li:443", "https://libgen.li/path", "https://example.org",
+	} {
+		if validLibgenBaseURL(address) {
+			t.Errorf("invalid mirror URL %q was accepted", address)
+		}
+	}
+}

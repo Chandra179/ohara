@@ -86,6 +86,7 @@ func (p *gutendexProvider) searchTerm(ctx context.Context, request books.SearchR
 			}
 			book.Genres = append([]string(nil), book.Subjects...)
 			book.AccessURLs = formatURLs(item.Formats)
+			book.AccessOptions = formatAccessOptions(item.Formats, book)
 			book.Source = books.BookSource{Provider: "gutendex", ID: book.ID, URL: book.URL}
 			if found.add(book) {
 				collected++
@@ -98,6 +99,55 @@ func (p *gutendexProvider) searchTerm(ctx context.Context, request books.SearchR
 		pageURL = nextURL
 	}
 	return found.all(), nil
+}
+
+func formatAccessOptions(formats map[string]string, book books.Book) []books.AccessOption {
+	type formatEntry struct {
+		format string
+		url    string
+	}
+	entries := make([]formatEntry, 0, len(formats))
+	for contentType, rawURL := range formats {
+		mediaType, _, err := mime.ParseMediaType(contentType)
+		if err != nil {
+			continue
+		}
+		format := ""
+		switch mediaType {
+		case "application/pdf":
+			format = "pdf"
+		case "application/epub+zip":
+			format = "epub"
+		default:
+			continue
+		}
+		parsed, err := url.Parse(strings.TrimSpace(rawURL))
+		if err != nil || parsed.Scheme != "https" || parsed.Hostname() != "www.gutenberg.org" || parsed.User != nil || parsed.Port() != "" || parsed.Fragment != "" {
+			continue
+		}
+		entries = append(entries, formatEntry{format: format, url: parsed.String()})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].format != entries[j].format {
+			return entries[i].format < entries[j].format
+		}
+		return entries[i].url < entries[j].url
+	})
+	options := make([]books.AccessOption, 0, len(entries))
+	seen := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		if _, exists := seen[entry.url]; exists {
+			continue
+		}
+		options = append(options, books.AccessOption{
+			Provider: "gutendex", Format: entry.format, URL: entry.url,
+			Title: book.Title, Authors: book.Authors, Year: book.Year,
+			Language: strings.Join(book.Languages, ", "), ISBNs: book.ISBNs,
+			RightsStatus: "public_domain",
+		})
+		seen[entry.url] = struct{}{}
+	}
+	return options
 }
 
 func formatURLs(formats map[string]string) []string {
