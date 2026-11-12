@@ -13,6 +13,7 @@ type dependencies struct {
 	readiness         gin.HandlerFunc
 	example           gin.HandlerFunc
 	bookSearch        gin.HandlerFunc
+	bookSearchStream  gin.HandlerFunc
 	bookProviders     gin.HandlerFunc
 	bookAccessOptions gin.HandlerFunc
 	bookEvent         gin.HandlerFunc
@@ -28,6 +29,7 @@ type DependenciesConfig struct {
 	Readiness         gin.HandlerFunc
 	Example           gin.HandlerFunc
 	BookSearch        gin.HandlerFunc
+	BookSearchStream  gin.HandlerFunc
 	BookProviders     gin.HandlerFunc
 	BookAccessOptions gin.HandlerFunc
 	BookEvent         gin.HandlerFunc
@@ -43,6 +45,7 @@ func NewDependencies(deps *DependenciesConfig) *dependencies {
 		readiness:         deps.Readiness,
 		example:           deps.Example,
 		bookSearch:        deps.BookSearch,
+		bookSearchStream:  deps.BookSearchStream,
 		bookProviders:     deps.BookProviders,
 		bookAccessOptions: deps.BookAccessOptions,
 		bookEvent:         deps.BookEvent,

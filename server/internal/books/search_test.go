@@ -1,10 +1,12 @@
 package books
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -21,6 +23,24 @@ type stubProvider struct {
 	err        error
 	calls      int
 	requests   []SearchRequest
+}
+
+type blockingProvider struct {
+	capability ProviderCapability
+	book       Book
+	started    chan struct{}
+	release    chan struct{}
+}
+
+func (p *blockingProvider) Capabilities() ProviderCapability { return p.capability }
+func (p *blockingProvider) Search(ctx context.Context, _ SearchRequest) ([]Book, error) {
+	close(p.started)
+	select {
+	case <-p.release:
+		return []Book{p.book}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (p *stubProvider) Capabilities() ProviderCapability { return p.capability }
@@ -61,6 +81,61 @@ func TestSearchFusesDuplicateBooksAndRetainsPerSourceMetrics(t *testing.T) {
 	}
 	if result.Sources[0].Popularity == nil || result.Sources[1].Popularity == nil {
 		t.Fatal("source popularity metrics were not preserved")
+	}
+}
+
+func TestSearchProgressEmitsFastCatalogsBeforeSlowCatalogsFinish(t *testing.T) {
+	fast := &stubProvider{
+		capability: ProviderCapability{ID: "open_library", Filters: []string{FilterTopics, FilterGenre}},
+		books:      []Book{discoveryBook("open_library", "OL1W", 50)},
+	}
+	slow := &blockingProvider{
+		capability: ProviderCapability{ID: "gutendex", Filters: []string{FilterTopics, FilterGenre}},
+		book:       discoveryBook("gutendex", "42", 100),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	slow.book.Title = "Another Psychology Book"
+	slow.book.ISBNs = []string{"9780000000042"}
+	service := NewDependencies(&DependenciesConfig{Providers: []Provider{fast, slow}})
+	updates := make(chan SearchResponse, 2)
+	done := make(chan struct {
+		response SearchResponse
+		err      error
+	}, 1)
+	go func() {
+		response, err := service.SearchWithProgress(context.Background(), SearchRequest{Topics: []string{"biology"}}, func(update SearchResponse) bool {
+			updates <- update
+			return true
+		})
+		done <- struct {
+			response SearchResponse
+			err      error
+		}{response, err}
+	}()
+
+	first := <-updates
+	<-slow.started
+	if len(first.Results) != 1 || first.Results[0].Book.Source.Provider != "open_library" {
+		t.Fatalf("first update = %#v; want fast provider results", first)
+	}
+	if len(first.Providers) != 1 || first.Providers[0].Provider != "open_library" {
+		t.Fatalf("first update providers = %#v; slow provider should still be pending", first.Providers)
+	}
+	select {
+	case <-done:
+		t.Fatal("SearchWithProgress waited for the slow provider before returning the first update")
+	default:
+	}
+
+	close(slow.release)
+	final := <-done
+	if final.err != nil || len(final.response.Results) != 2 || len(final.response.Providers) != 2 {
+		t.Fatalf("final search = %#v, err=%v; want both provider results", final.response, final.err)
+	}
+	lastUpdate := <-updates
+	if len(lastUpdate.Providers) != 2 || len(lastUpdate.Results) != 2 {
+		t.Fatalf("last update = %#v; want complete results", lastUpdate)
 	}
 }
 
@@ -263,6 +338,7 @@ func TestGinSearchAndCapabilitiesHandlers(t *testing.T) {
 	service := NewDependencies(&DependenciesConfig{Providers: []Provider{provider}})
 	router := gin.New()
 	router.GET("/books/search", service.HandleSearch)
+	router.GET("/books/search/stream", service.HandleSearchStream)
 	router.GET("/books/providers", service.HandleProviders)
 
 	response := httptest.NewRecorder()
@@ -276,6 +352,15 @@ func TestGinSearchAndCapabilitiesHandlers(t *testing.T) {
 	}
 	if len(searchResponse.Results) != 1 {
 		t.Fatalf("search results = %d, want 1", len(searchResponse.Results))
+	}
+
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/books/search/stream?topic=biology", nil))
+	if response.Code != http.StatusOK || !strings.HasPrefix(response.Header().Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("stream status/content type = %d/%q body=%s", response.Code, response.Header().Get("Content-Type"), response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "event: update\n") || !strings.Contains(response.Body.String(), "event: complete\n") {
+		t.Fatalf("stream response did not contain update and complete events: %s", response.Body.String())
 	}
 
 	response = httptest.NewRecorder()
@@ -311,6 +396,78 @@ func TestGinSearchAndCapabilitiesHandlers(t *testing.T) {
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("%s: status = %d, want %d", tc.name, response.Code, http.StatusBadRequest)
 		}
+	}
+}
+
+func TestSearchStreamFlushesFastCatalogBeforeSlowCatalogFinishes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fast := &stubProvider{
+		capability: ProviderCapability{ID: "open_library", Filters: []string{FilterTopics, FilterGenre}},
+		books:      []Book{discoveryBook("open_library", "OL1W", 50)},
+	}
+	slow := &blockingProvider{
+		capability: ProviderCapability{ID: "gutendex", Filters: []string{FilterTopics, FilterGenre}},
+		book:       discoveryBook("gutendex", "42", 100),
+		started:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	service := NewDependencies(&DependenciesConfig{Providers: []Provider{fast, slow}})
+	router := gin.New()
+	router.GET("/books/search/stream", service.HandleSearchStream)
+	server := httptest.NewServer(router)
+	defer server.Close()
+	released := false
+	defer func() {
+		if !released {
+			close(slow.release)
+		}
+	}()
+
+	client := &http.Client{Timeout: 3 * time.Second}
+	response, err := client.Get(server.URL + "/books/search/stream?topic=biology")
+	if err != nil {
+		t.Fatalf("stream request failed before first update: %v", err)
+	}
+	defer response.Body.Close()
+	reader := bufio.NewReader(response.Body)
+	var eventName string
+	var eventData string
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatalf("read first SSE event: %v", err)
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			break
+		}
+		if strings.HasPrefix(line, "event:") {
+			eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+		}
+		if strings.HasPrefix(line, "data:") {
+			eventData = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		}
+	}
+	if eventName != "update" {
+		t.Fatalf("first event = %q, want update", eventName)
+	}
+	var first SearchResponse
+	if err := json.Unmarshal([]byte(eventData), &first); err != nil {
+		t.Fatalf("decode first update: %v", err)
+	}
+	<-slow.started
+	if len(first.Results) != 1 || first.Results[0].Book.Source.Provider != "open_library" || len(first.Providers) != 1 {
+		t.Fatalf("first update = %#v; want fast provider results while Gutendex is still pending", first)
+	}
+
+	close(slow.release)
+	released = true
+	remaining, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("read remaining stream: %v", err)
+	}
+	if !strings.Contains(string(remaining), "event: complete\n") {
+		t.Fatalf("stream ended without complete event: %s", remaining)
 	}
 }
 

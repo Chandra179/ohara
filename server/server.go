@@ -115,6 +115,7 @@ func runHTTPServer() error {
 		Readiness:         readinessHandler(db),
 		Example:           exampleDeps.HandleExample,
 		BookSearch:        booksDeps.HandleSearch,
+		BookSearchStream:  booksDeps.HandleSearchStream,
 		BookProviders:     booksDeps.HandleProviders,
 		BookAccessOptions: booksDeps.HandleAccessOptions,
 		BookEvent:         appMetrics.EventHandler(),

@@ -2,12 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { BrowserRouter } from "react-router-dom"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-import { searchBooks, type SearchResponse } from "@/api/books"
+import { searchBooksProgressively, type SearchResponse } from "@/api/books"
 import { HomePage } from "@/pages/home"
 
-vi.mock("@/api/books", () => ({ searchBooks: vi.fn() }))
+vi.mock("@/api/books", () => ({ searchBooksProgressively: vi.fn() }))
 
-const searchBooksMock = vi.mocked(searchBooks)
+const searchBooksMock = vi.mocked(searchBooksProgressively)
 
 // vitest does not run testing-library's auto-cleanup without globals: true.
 afterEach(cleanup)
@@ -182,6 +182,28 @@ it("shows empty results and lets a subsequent search recover", async () => {
   expect(screen.queryByRole("navigation", { name: "Result pages" })).toBeNull()
   await submitTopic("psychology")
   await screen.findByText("Psychology of Everything")
+})
+
+it("shows completed catalog results while slower catalogs are still searching", async () => {
+  let finish!: (response: SearchResponse) => void
+  searchBooksMock.mockImplementationOnce((_params, options) => {
+    options.onUpdate(okResponse({
+      providers: [{ provider: "open_library", status: "ok", count: 12 }],
+    }))
+    return new Promise((resolve) => { finish = resolve })
+  })
+  renderHome()
+  await submitTopic("psychology")
+
+  await screen.findByText("Psychology of Everything")
+  expect(screen.getByRole("status").textContent).toContain("Checking other catalogs")
+  expect(screen.queryByRole("navigation", { name: "Result pages" })).toBeNull()
+
+  await act(async () => finish(okResponse({ providers: [
+    { provider: "open_library", status: "ok", count: 12 },
+    { provider: "gutendex", status: "ok", count: 2 },
+  ] })))
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
 })
 
 it("lets readers return from a page beyond the end", async () => {

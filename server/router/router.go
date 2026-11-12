@@ -69,6 +69,9 @@ func (d *dependencies) New() *gin.Engine {
 	if d.bookSearch != nil {
 		api.GET("/books/search", d.bookSearch)
 	}
+	if d.bookSearchStream != nil {
+		api.GET("/books/search/stream", d.bookSearchStream)
+	}
 	if d.bookProviders != nil {
 		api.GET("/books/providers", d.bookProviders)
 	}

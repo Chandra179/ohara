@@ -1,6 +1,8 @@
 package books
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -25,26 +27,11 @@ type searchQuery struct {
 }
 
 func (d *dependencies) HandleSearch(c *gin.Context) {
-	var query searchQuery
-	if err := c.ShouldBindQuery(&query); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid query parameters", "details": err.Error()})
+	request, ok := d.bindSearchRequest(c)
+	if !ok {
 		return
 	}
-	if err := validateQuery(query); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	for _, provider := range query.Provider {
-		if _, ok := d.byID[strings.ToLower(strings.TrimSpace(provider))]; !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("unknown provider %q", provider)})
-			return
-		}
-	}
-	result, err := d.Search(c.Request.Context(), SearchRequest{
-		Topics: query.Topic, Genre: query.Genre, Providers: query.Provider,
-		MinYear: query.MinYear, MaxYear: query.MaxYear, Language: query.Language,
-		MinPopularity: query.MinPopularity, MinRating: query.MinRating, Limit: query.Limit, Page: query.Page,
-	})
+	result, err := d.Search(c.Request.Context(), request)
 	if err != nil {
 		status := http.StatusServiceUnavailable
 		if len(result.Providers) > 0 && !slices.ContainsFunc(result.Providers, func(provider ProviderStatus) bool {
@@ -56,6 +43,69 @@ func (d *dependencies) HandleSearch(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+func (d *dependencies) HandleSearchStream(c *gin.Context) {
+	request, ok := d.bindSearchRequest(c)
+	if !ok {
+		return
+	}
+	c.Header("Content-Type", "text/event-stream; charset=utf-8")
+	c.Header("Cache-Control", "no-cache, no-transform")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+	c.Status(http.StatusOK)
+
+	searchCtx, cancel := context.WithCancel(c.Request.Context())
+	defer cancel()
+	connected := true
+	result, err := d.SearchWithProgress(searchCtx, request, func(response SearchResponse) bool {
+		connected = writeSearchEvent(c, "update", response)
+		return connected
+	})
+	if !connected {
+		return
+	}
+	if err != nil {
+		writeSearchEvent(c, "failure", gin.H{"error": err.Error(), "providers": result.Providers})
+		return
+	}
+	writeSearchEvent(c, "complete", result)
+}
+
+func (d *dependencies) bindSearchRequest(c *gin.Context) (SearchRequest, bool) {
+	var query searchQuery
+	if err := c.ShouldBindQuery(&query); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid query parameters", "details": err.Error()})
+		return SearchRequest{}, false
+	}
+	if err := validateQuery(query); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return SearchRequest{}, false
+	}
+	for _, provider := range query.Provider {
+		if _, ok := d.byID[strings.ToLower(strings.TrimSpace(provider))]; !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("unknown provider %q", provider)})
+			return SearchRequest{}, false
+		}
+	}
+	return SearchRequest{
+		Topics: query.Topic, Genre: query.Genre, Providers: query.Provider,
+		MinYear: query.MinYear, MaxYear: query.MaxYear, Language: query.Language,
+		MinPopularity: query.MinPopularity, MinRating: query.MinRating, Limit: query.Limit, Page: query.Page,
+	}, true
+}
+
+func writeSearchEvent(c *gin.Context, event string, value any) bool {
+	body, err := json.Marshal(value)
+	if err != nil {
+		return false
+	}
+	if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, body); err != nil {
+		return false
+	}
+	c.Writer.Flush()
+	return c.Request.Context().Err() == nil
 }
 
 func (d *dependencies) HandleProviders(c *gin.Context) {

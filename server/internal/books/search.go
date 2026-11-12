@@ -27,14 +27,27 @@ func (d *dependencies) Capabilities() []ProviderCapability {
 }
 
 func (d *dependencies) Search(ctx context.Context, request SearchRequest) (SearchResponse, error) {
+	return d.SearchWithProgress(ctx, request, nil)
+}
+
+// SearchWithProgress emits a complete snapshot after each provider responds.
+// A false callback result cancels the remaining work, which lets an SSE client
+// disconnect without leaving provider requests running.
+func (d *dependencies) SearchWithProgress(ctx context.Context, request SearchRequest, onProgress func(SearchResponse) bool) (SearchResponse, error) {
 	started := time.Now()
 	defer func() { d.metrics.RecordSearchDuration(time.Since(started)) }()
 	request = d.normalizeRequest(request)
 	if entry, ok := d.cache.get(request, time.Now()); ok {
 		d.metrics.RecordSearch(true)
-		return poolResponse(entry, request), nil
+		response := poolResponse(entry, request)
+		if onProgress != nil && !onProgress(response) {
+			return response, context.Canceled
+		}
+		return response, nil
 	}
 	d.metrics.RecordSearch(false)
+	searchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	response := SearchResponse{Results: []SearchResult{}, Providers: []ProviderStatus{}, Limit: request.Limit, Page: request.Page}
 	selected := d.selectedProviders(request.Providers)
 	if len(selected) == 0 {
@@ -71,17 +84,21 @@ func (d *dependencies) Search(ctx context.Context, request SearchRequest) (Searc
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			providerCtx, cancel := context.WithTimeout(ctx, d.searchTimeoutFor(capability.ID))
+			providerCtx, cancel := context.WithTimeout(searchCtx, d.searchTimeoutFor(capability.ID))
 			defer cancel()
 			books, err := provider.Search(providerCtx, fetchRequest)
 			results <- providerResult{capability: capability, books: books, err: err}
 		}()
 	}
-	wg.Wait()
-	close(results)
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
 
 	merged := make(map[string]*SearchResult)
 	providerSuccesses := 0
+	statuses := make([]ProviderStatus, 0, len(selected))
+	clientAbandoned := false
 	for result := range results {
 		status := ProviderStatus{Provider: result.capability.ID}
 		switch {
@@ -107,16 +124,39 @@ func (d *dependencies) Search(ctx context.Context, request SearchRequest) (Searc
 			status.Count = len(result.books)
 			mergeProviderBooks(result.books, request, result.capability.ID, merged)
 		}
-		response.Providers = append(response.Providers, status)
-	}
-	sort.Slice(response.Providers, func(i, j int) bool { return response.Providers[i].Provider < response.Providers[j].Provider })
-	for _, status := range response.Providers {
+		statuses = append(statuses, status)
 		d.metrics.RecordProviderStatus(status.Provider, status.Status)
+		if onProgress != nil && !clientAbandoned && !onProgress(searchProgressResponse(merged, statuses, request, fetchLimit)) {
+			clientAbandoned = true
+			cancel()
+		}
 	}
+	if clientAbandoned || ctx.Err() != nil {
+		if ctx.Err() != nil {
+			return response, ctx.Err()
+		}
+		return response, context.Canceled
+	}
+	sort.Slice(statuses, func(i, j int) bool { return statuses[i].Provider < statuses[j].Provider })
+	response.Providers = statuses
 	if providerSuccesses == 0 {
 		return response, errors.New("all eligible book providers failed")
 	}
 
+	ordered := sortedSearchResults(merged)
+	d.cache.put(request, ordered, response.Providers, fetchLimit, time.Now())
+	return poolResponse(searchCacheEntry{pool: ordered, providers: response.Providers}, request), nil
+}
+
+func searchProgressResponse(merged map[string]*SearchResult, statuses []ProviderStatus, request SearchRequest, fetchLimit int) SearchResponse {
+	providerStatuses := append([]ProviderStatus(nil), statuses...)
+	sort.Slice(providerStatuses, func(i, j int) bool { return providerStatuses[i].Provider < providerStatuses[j].Provider })
+	return poolResponse(searchCacheEntry{
+		pool: sortedSearchResults(merged), providers: providerStatuses, fetchLimit: fetchLimit,
+	}, request)
+}
+
+func sortedSearchResults(merged map[string]*SearchResult) []SearchResult {
 	ordered := make([]SearchResult, 0, len(merged))
 	for _, result := range merged {
 		ordered = append(ordered, *result)
@@ -127,8 +167,7 @@ func (d *dependencies) Search(ctx context.Context, request SearchRequest) (Searc
 		}
 		return strings.ToLower(ordered[i].Book.Title) < strings.ToLower(ordered[j].Book.Title)
 	})
-	d.cache.put(request, ordered, response.Providers, fetchLimit, time.Now())
-	return poolResponse(searchCacheEntry{pool: ordered, providers: response.Providers}, request), nil
+	return ordered
 }
 
 // poolResponse slices the cached pool for the requested page. The pool and

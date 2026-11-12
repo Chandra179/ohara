@@ -2,7 +2,7 @@ import { Loader2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 
-import { searchBooks, type ProviderStatus, type SearchResponse } from "@/api/books"
+import { searchBooksProgressively, type ProviderStatus, type SearchResponse } from "@/api/books"
 import { BookCard } from "@/components/book-card"
 import { FilterToolbar, type FilterState } from "@/components/filters"
 import { Button } from "@/components/ui/button"
@@ -17,6 +17,8 @@ type LoadedSearch = {
   key: string
   response?: SearchResponse
   error?: string
+  warning?: string
+  streaming?: boolean
 }
 
 function filtersFromParams(searchParams: URLSearchParams): FilterState {
@@ -44,8 +46,8 @@ function joinAnd(names: string[]) {
 
 // One quiet line under the results header: who answered, and a collapsed
 // detail for who didn't, so a blocked catalog doesn't read as a broken site.
-function ProviderLine({ statuses }: { statuses: ProviderStatus[] }) {
-  if (statuses.length === 0) return null
+function ProviderLine({ statuses, pending }: { statuses: ProviderStatus[]; pending: boolean }) {
+  if (statuses.length === 0 && !pending) return null
   const served = statuses.filter((s) => s.status === "ok" || s.status === "partial")
   const failed = statuses.filter((s) => s.status === "error")
   const skipped = statuses.filter((s) => s.status === "skipped")
@@ -104,6 +106,11 @@ function ProviderLine({ statuses }: { statuses: ProviderStatus[] }) {
           </div>
         </details>
       )}
+      {pending && (
+        <span className="inline-flex items-center gap-1.5 text-foreground" role="status">
+          <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> Checking other catalogs…
+        </span>
+      )}
     </div>
   )
 }
@@ -147,7 +154,8 @@ export function HomePage() {
     if (!searched) return
     const key = requestKey
     const controller = new AbortController()
-    searchBooks(
+    setLoaded({ key, streaming: true })
+    searchBooksProgressively(
       {
         topics: topic ? [topic] : [],
         genre,
@@ -155,13 +163,24 @@ export function HomePage() {
         ...fetchParams(searchParams),
         limit: 24,
       },
-      { signal: controller.signal },
+      {
+        signal: controller.signal,
+        onUpdate: (response) => {
+          if (!controller.signal.aborted) setLoaded({ key, response, streaming: true })
+        },
+      },
     )
       .then((response) => {
-        if (!controller.signal.aborted) setLoaded({ key, response })
+        if (!controller.signal.aborted) setLoaded({ key, response, streaming: false })
       })
       .catch((err: Error) => {
-        if (!controller.signal.aborted) setLoaded({ key, error: err.message })
+        if (controller.signal.aborted) return
+        setLoaded((previous) => {
+          if (previous.key === key && (previous.response?.results.length ?? 0) > 0) {
+            return { ...previous, streaming: false, warning: err.message }
+          }
+          return { key, error: err.message, streaming: false }
+        })
       })
     return () => controller.abort()
   }, [searched, topic, genre, page, requestKey, searchParams])
@@ -218,7 +237,8 @@ export function HomePage() {
   }
 
   const current = loaded.key === requestKey ? loaded : undefined
-  const loading = searched && !current
+  const loading = searched && !current?.response && !current?.error
+  const streaming = current?.streaming ?? false
   const error = current?.error
   const response = current?.response
   const results = response?.results ?? []
@@ -307,7 +327,7 @@ export function HomePage() {
             <FilterToolbar count={countNode} filters={filters} onChange={applyFilters} />
           )}
 
-          <ProviderLine statuses={providerStatuses} />
+          <ProviderLine pending={streaming && !loading} statuses={providerStatuses} />
 
           {loading && (
             <div className="flex items-center gap-2 py-16 font-serif italic text-muted-foreground">
@@ -322,7 +342,13 @@ export function HomePage() {
             </div>
           )}
 
-          {!loading && !error && results.length === 0 && (
+          {!loading && !error && current?.warning && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 font-sans text-sm text-amber-950" role="alert">
+              Some catalogs stopped responding: {current.warning}
+            </p>
+          )}
+
+          {!loading && !streaming && !error && results.length === 0 && (
             <div className="rounded-lg border border-border bg-card p-8 text-center">
               <p className="font-semibold">
                 {page > 1 ? "This page is past the end of the results" : "No books matched"}
@@ -353,7 +379,7 @@ export function HomePage() {
             </div>
           )}
 
-          {!loading && !error && (results.length > 0 || page > 1) && (
+          {!loading && !streaming && !error && (results.length > 0 || page > 1) && (
             <nav aria-label="Result pages" className="flex items-center justify-center gap-4 border-t border-border pt-5">
               <Button
                 disabled={page <= 1}

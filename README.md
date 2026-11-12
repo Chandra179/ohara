@@ -28,6 +28,13 @@ DOAB and loc.gov at 100 results; Internet Archive, Gutendex and Project
 Gutenberg at 200), so very deep pages run out of pool and `has_more` honestly
 turns false — with the frontend's limit of 24 that is around page 10.
 
+The web app uses `GET /books/search/stream` with the same query parameters.
+It responds as server-sent events: each `update` contains the fused results
+available as a catalog finishes, followed by a `complete` event with the final
+response. This lets the page show early results while slower catalogs continue
+in the background. `GET /books/search` remains available for clients that want
+one JSON response after every selected provider has finished or timed out.
+
 | Query param | Meaning |
 |-------------|---------|
 | `topic` | search term, repeatable (max 8); optional |
