@@ -110,7 +110,7 @@ providers:
   search_timeouts_in_second:     # per-provider overrides of that timeout
     open_library: 20
     doab: 15
-    gutendex: 25
+    gutendex: 5
     internet_archive: 25
     library_of_congress: 20
     wikidata: 30

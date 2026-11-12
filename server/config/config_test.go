@@ -135,3 +135,16 @@ func TestValidLibgenBaseURLAllowsOnlyHTTPSMirrorHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestGutendexSearchBudgetIsBoundedAcrossEnvironments(t *testing.T) {
+	t.Setenv("SQLITE_DSN", "file:test.db")
+	for _, environment := range []string{"dev", "prd"} {
+		cfg, err := Load("config_" + environment + ".yaml")
+		if err != nil {
+			t.Fatalf("Load(%s): %v", environment, err)
+		}
+		if got := cfg.Providers.SearchTimeoutsInSec["gutendex"]; got != 5 {
+			t.Errorf("%s Gutendex search timeout = %d seconds, want 5", environment, got)
+		}
+	}
+}
